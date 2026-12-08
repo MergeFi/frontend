@@ -62,6 +62,13 @@ function startPolling(id: string, entry: PollerEntry, interval: number): void {
       notify(entry);
 
       const result = await fetchBounty(id);
+
+      if (result.source === 'mock' && entry.bounty !== null) {
+        // #828: Don't overwrite an existing bounty with a fallback (null) during outages.
+        // Surface the error instead.
+        throw new Error('Backend outage: using cached bounty data');
+      }
+
       entry.bounty = result.data ?? null;
       entry.source = result.source;
       entry.error = null;

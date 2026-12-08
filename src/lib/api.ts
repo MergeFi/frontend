@@ -247,7 +247,7 @@ export const fetchBounties = cache(
 export const fetchBounty = cache(
   async (
     id: string,
-    fallback: Bounty | undefined,
+    fallback?: Bounty | undefined,
   ): Promise<FetchResult<Bounty | undefined>> => {
     try {
       const raw = await request<RawBounty>(`/bounties/${id}`);

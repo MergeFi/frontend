@@ -51,7 +51,7 @@ function startPolling(id: string, entry: PollerEntry, interval: number): void {
   if (entry.intervalId) return;
   entry.interval = interval;
 
-  const tick = async () => {
+  const tick = async (): Promise<void> => {
     if (entry.listeners.size === 0) {
       stopPolling(entry);
       return;
@@ -85,8 +85,10 @@ function startPolling(id: string, entry: PollerEntry, interval: number): void {
     }
   };
 
-  tick();
-  entry.intervalId = setInterval(tick, interval);
+  void tick();
+  entry.intervalId = setInterval(() => {
+    void tick();
+  }, interval);
 }
 
 function stopPolling(entry: PollerEntry): void {

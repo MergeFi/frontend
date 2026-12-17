@@ -1,157 +1,124 @@
 /**
- * useSmartPolling.test.tsx (#620)
+ * useSmartPolling.test.tsx (#620, updated for #999)
  *
- * Covers start, backoff, the enabled toggle, and unmount — the exact
- * scenarios behind open bugs #568 (polling stops after first re-render),
- * #569 (backoff never applies), and #570 (re-enable never restarts).
+ * Tests for the ref-based implementation that fixes #878.
+ * The second (hasInitialized-latch) implementation was removed in #999;
+ * tests specific to its backoff/refetch features are no longer applicable.
  */
 
 import { renderHook, act, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { useSmartPolling } from "./useSmartPolling";
 
-function createFetchFn(values: unknown[], callCountRef: { count: number }) {
-  return jest.fn(async () => {
-    const val = values[Math.min(callCountRef.count, values.length - 1)];
-    callCountRef.count += 1;
-    return val;
-  });
-}
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
 
-describe("useSmartPolling", () => {
-  beforeEach(() => {
-    jest.useFakeTimers();
-  });
-
-  afterEach(() => {
-    jest.useRealTimers();
-  });
-
+describe("useSmartPolling (ref-based, #878 fix)", () => {
   it("fetches on mount and sets data", async () => {
-    const ref = { count: 0 };
-    const fetchFn = createFetchFn([{ n: 1 }], ref);
+    const fetchFn = vi.fn().mockResolvedValue({ n: 1 });
     const { result } = renderHook(() =>
-      useSmartPolling({ fetchFn, interval: 1000 }),
+      useSmartPolling({ fetchFn, intervalMs: 1000 }),
     );
 
-    expect(result.current.isLoading).toBe(true);
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await act(async () => { await Promise.resolve(); });
+
+    expect(fetchFn).toHaveBeenCalledTimes(1);
     expect(result.current.data).toEqual({ n: 1 });
+    expect(result.current.isLoading).toBe(false);
   });
 
   it("polls on the interval", async () => {
-    const ref = { count: 0 };
-    const fetchFn = createFetchFn([{ n: 1 }, { n: 2 }, { n: 3 }], ref);
-    renderHook(() => useSmartPolling({ fetchFn, interval: 1000 }));
+    let call = 0;
+    const fetchFn = vi.fn().mockImplementation(() => Promise.resolve(++call));
+    renderHook(() => useSmartPolling({ fetchFn, intervalMs: 1000 }));
 
-    await waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(1));
-    await act(async () => {
-      jest.advanceTimersByTime(1000);
-    });
-    await waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(2));
-  });
+    await act(async () => { await Promise.resolve(); });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
 
-  it("applies backoff after unchangedThreshold identical results", async () => {
-    const ref = { count: 0 };
-    // Always return the same value → compareFn says "unchanged"
-    const fetchFn = createFetchFn([{ n: 1 }], ref);
-    const { result } = renderHook(() =>
-      useSmartPolling({
-        fetchFn,
-        interval: 1000,
-        unchangedThreshold: 2,
-        backoffMultiplier: 2,
-      }),
-    );
-
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    // Advance to trigger more polls with identical data
     await act(async () => {
-      jest.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(1000);
+      await Promise.resolve();
     });
-    await act(async () => {
-      jest.advanceTimersByTime(1000);
-    });
-    await act(async () => {
-      jest.advanceTimersByTime(1000);
-    });
-    // After 3 polls with identical data (unchangedThreshold=2), backoff should engage
-    expect(result.current.isBackingOff).toBe(true);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
   });
 
   it("does not poll when enabled is false", async () => {
-    const ref = { count: 0 };
-    const fetchFn = createFetchFn([{ n: 1 }], ref);
-    renderHook(() => useSmartPolling({ fetchFn, interval: 1000, enabled: false }));
+    const fetchFn = vi.fn().mockResolvedValue({ n: 1 });
+    renderHook(() => useSmartPolling({ fetchFn, intervalMs: 1000, enabled: false }));
 
     await act(async () => {
-      jest.advanceTimersByTime(5000);
+      vi.advanceTimersByTime(5000);
+      await Promise.resolve();
     });
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
   it("re-enables and restarts polling when enabled flips back to true", async () => {
-    const ref = { count: 0 };
-    const fetchFn = createFetchFn([{ n: 1 }, { n: 2 }], ref);
+    const fetchFn = vi.fn().mockResolvedValue({ n: 1 });
     const { rerender } = renderHook(
-      ({ enabled }) => useSmartPolling({ fetchFn, interval: 1000, enabled }),
+      ({ enabled }) => useSmartPolling({ fetchFn, intervalMs: 1000, enabled }),
       { initialProps: { enabled: true } },
     );
 
-    await waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(1));
+    await act(async () => { await Promise.resolve(); });
+    const countAfterMount = fetchFn.mock.calls.length;
 
-    // Disable
     rerender({ enabled: false });
     await act(async () => {
-      jest.advanceTimersByTime(5000);
+      vi.advanceTimersByTime(5000);
+      await Promise.resolve();
     });
-    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn.mock.calls.length).toBe(countAfterMount);
 
-    // Re-enable — should restart polling
     rerender({ enabled: true });
-    await waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(2));
+    await act(async () => { await Promise.resolve(); });
+    expect(fetchFn.mock.calls.length).toBeGreaterThan(countAfterMount);
   });
 
   it("calls onDataChange when data changes", async () => {
-    const ref = { count: 0 };
-    const fetchFn = createFetchFn([{ n: 1 }, { n: 2 }], ref);
-    const onDataChange = jest.fn();
+    let call = 0;
+    const fetchFn = vi.fn().mockImplementation(() => Promise.resolve(++call));
+    const onDataChange = vi.fn();
     renderHook(() =>
-      useSmartPolling({ fetchFn, interval: 1000, onDataChange }),
+      useSmartPolling({ fetchFn, intervalMs: 1000, onDataChange }),
     );
 
-    await waitFor(() => expect(onDataChange).toHaveBeenCalledWith({ n: 1 }));
+    await act(async () => { await Promise.resolve(); });
+    expect(onDataChange).toHaveBeenCalledWith(1);
+
     await act(async () => {
-      jest.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(1000);
+      await Promise.resolve();
     });
-    await waitFor(() => expect(onDataChange).toHaveBeenCalledWith({ n: 2 }));
+    expect(onDataChange).toHaveBeenCalledWith(2);
   });
 
-  it("sets error when fetch fails", async () => {
-    const fetchFn = jest.fn(async () => {
-      throw new Error("fetch failed");
-    });
+  it("sets error state when fetch throws", async () => {
+    const fetchFn = vi.fn().mockRejectedValue(new Error("fetch failed"));
     const { result } = renderHook(() =>
-      useSmartPolling({ fetchFn, interval: 1000 }),
+      useSmartPolling({ fetchFn, intervalMs: 1000 }),
     );
 
-    await waitFor(() => expect(result.current.error).not.toBeNull());
+    await act(async () => { await Promise.resolve(); });
+
     expect(result.current.error?.message).toBe("fetch failed");
+    expect(result.current.isLoading).toBe(false);
   });
 
-  it("cleans up on unmount", async () => {
-    const ref = { count: 0 };
-    const fetchFn = createFetchFn([{ n: 1 }], ref);
+  it("cleans up interval on unmount", async () => {
+    const fetchFn = vi.fn().mockResolvedValue("x");
     const { unmount } = renderHook(() =>
-      useSmartPolling({ fetchFn, interval: 1000 }),
+      useSmartPolling({ fetchFn, intervalMs: 1000 }),
     );
 
-    await waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(1));
+    await act(async () => { await Promise.resolve(); });
+    const countAfterMount = fetchFn.mock.calls.length;
     unmount();
 
     await act(async () => {
-      jest.advanceTimersByTime(5000);
+      vi.advanceTimersByTime(5000);
+      await Promise.resolve();
     });
-    // No additional calls after unmount
-    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn.mock.calls.length).toBe(countAfterMount);
   });
 });

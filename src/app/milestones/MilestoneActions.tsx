@@ -175,20 +175,12 @@ export function MilestoneFundButton({
       >
         {pending || connecting ? "Confirming in wallet..." : "Fund milestone"}
       </Button>
-      {error && (
-        <p id={errorId} role="alert" className="text-xs text-rose-600">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p
-          role="status"
-          aria-live="polite"
-          className="mt-2 text-xs text-emerald-600"
-        >
-          {notice}
-        </p>
-      )}
+      <p id={errorId} role="alert" aria-live="assertive" className="text-xs text-rose-600">
+        {error ?? ''}
+      </p>
+      <p role="status" aria-live="polite" className="mt-2 text-xs text-emerald-600">
+        {notice ?? ''}
+      </p>
     </div>
   );
 }
@@ -296,20 +288,12 @@ export function PoolDepositButton({
       >
         {pending || connecting ? "Confirming..." : "Deposit"}
       </Button>
-      {error && (
-        <p id={errorId} role="alert" className="text-xs text-rose-600">
-          {error}
-        </p>
-      )}
-      {success && (
-        <p
-          role="status"
-          aria-live="polite"
-          className="text-xs text-emerald-600"
-        >
-          Deposit successful.
-        </p>
-      )}
+      <p id={errorId} role="alert" aria-live="assertive" className="text-xs text-rose-600">
+        {error ?? ''}
+      </p>
+      <p role="status" aria-live="polite" className="text-xs text-emerald-600">
+        {success ? 'Deposit successful.' : ''}
+      </p>
     </div>
   );
 }
@@ -368,9 +352,7 @@ export function CreateMilestoneButton() {
                 className="block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </div>
-            {error && (
-              <p role="alert" className="mt-2 text-sm text-rose-600">{error}</p>
-            )}
+            <p role="alert" aria-live="assertive" className="mt-2 text-sm text-rose-600">{error ?? ''}</p>
             <div className="mt-4 flex gap-2">
               <Button size="sm" onClick={handleCreate} disabled={submitting || !name || !repo}>
                 {submitting ? "Creating…" : "Create"}
@@ -430,9 +412,7 @@ export function AttachIssueButton({ milestoneId }: { milestoneId: string }) {
                 className="block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </div>
-            {error && (
-              <p role="alert" className="mt-2 text-sm text-rose-600">{error}</p>
-            )}
+            <p role="alert" aria-live="assertive" className="mt-2 text-sm text-rose-600">{error ?? ''}</p>
             <div className="mt-4 flex gap-2">
               <Button size="sm" onClick={handleAttach} disabled={submitting || !issueId}>
                 {submitting ? "Attaching…" : "Attach"}

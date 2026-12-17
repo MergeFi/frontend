@@ -283,15 +283,15 @@ export function ClaimButton({
         </div>
       )}
 
-      {claimErrorMessage && (
-        <div
-          className="p-4 bg-red-50 border border-red-200 rounded-lg"
-          role="alert"
-        >
-          <p className="text-red-700 font-semibold">Couldn&apos;t claim this bounty</p>
-          <p className="text-red-600 text-sm mt-1">{claimErrorMessage}</p>
-        </div>
-      )}
+      <div
+        className="p-4 bg-red-50 border border-red-200 rounded-lg"
+        role="alert"
+        aria-live="assertive"
+        hidden={!claimErrorMessage}
+      >
+        <p className="text-red-700 font-semibold">Couldn&apos;t claim this bounty</p>
+        <p className="text-red-600 text-sm mt-1">{claimErrorMessage ?? ''}</p>
+      </div>
 
       <button
         onClick={handleClaim}

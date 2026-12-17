@@ -135,28 +135,6 @@ export function formatCurrency(
  * thousands separators, replace the decimal separator with ".", then parse.
  * Returns null for empty input or non-numeric values.
  */
-export function parseMoneyInput(raw: string, maxDecimals = 7): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-
-  const parts = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1 })
-    .formatToParts(1234567.8);
-  const decimalSep = parts.find((p) => p.type === "decimal")?.value ?? ".";
-  const groupSep   = parts.find((p) => p.type === "group")?.value   ?? ",";
-
-  const normalized = trimmed
-    .replace(new RegExp(`\\${groupSep}`, "g"), "")
-    .replace(new RegExp(`\\${decimalSep}`), ".");
-
-  const num = parseFloat(normalized);
-  if (isNaN(num)) return null;
-
-  return num.toFixed(maxDecimals).replace(/\.?0+$/, "") || "0";
-}
-
-export function formatPercent(value: number) {
-  if (!Number.isFinite(value)) return "0%";
-  return `${Math.round(value * 100)}%`;
  * Check whether a currency amount is within a plausible range — the same
  * check `formatCurrency` uses to decide whether to append its "⚠" (#896).
  */
@@ -282,12 +260,6 @@ export function parseMoneyInput(
   }
 
   return { valid: true, normalized };
-  // Normalize to the canonical dot-decimal wire form, dropping any trailing
-  // zeros the viewer's locale added ("12,50" → "12.5"). `toFixed` is the
-  // correct primitive here precisely because it is locale-independent.
-  const normalized = num.toFixed(maxDecimals).replace(/\.?0+$/, "");
-
-  return { valid: true, normalized: normalized === "" ? "0" : normalized };
 }
 
 /**

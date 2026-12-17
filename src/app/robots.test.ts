@@ -1,33 +1,15 @@
-import { fetchBounties, fetchIndexableReputationHandles } from "@/lib/api";
-import { resetSitemapCache } from "@/lib/sitemap";
 import robots from "./robots";
-
-jest.mock("@/lib/api", () => ({
-  fetchBounties: jest.fn(),
-  fetchIndexableReputationHandles: jest.fn(),
-}));
-
-const mockFetchBounties = fetchBounties as jest.MockedFunction<typeof fetchBounties>;
-const mockFetchHandles = fetchIndexableReputationHandles as jest.MockedFunction<
-  typeof fetchIndexableReputationHandles
->;
-
-beforeEach(() => {
-  jest.clearAllMocks();
-  // sitemapUrls() memoizes for an hour in-process, so without this each test
-  // would inherit the previous test's (much smaller) chunk count.
-  resetSitemapCache();
-  mockFetchBounties.mockResolvedValue({ data: [], source: "mock" });
-  mockFetchHandles.mockResolvedValue({ data: [], source: "mock" });
-});
 
 /**
  * robots.txt, the sitemap, and per-page metadata all have to agree about who
  * is indexable. These tests pin the robots.txt half of that contract.
+ *
+ * robots() is now synchronous and makes no backend calls (issue #715), so
+ * there is nothing to mock.
  */
 describe("robots.txt", () => {
-  it("keeps the authenticated surfaces disallowed", async () => {
-    const result = await robots();
+  it("keeps the authenticated surfaces disallowed", () => {
+    const result = robots();
 
     expect(result.rules).toMatchObject({
       userAgent: "*",
@@ -36,8 +18,8 @@ describe("robots.txt", () => {
     });
   });
 
-  it("does not disallow /reputation/, so crawlers can read the noindex tag", async () => {
-    const result = await robots();
+  it("does not disallow /reputation/, so crawlers can read the noindex tag", () => {
+    const result = robots();
     const rules = Array.isArray(result.rules) ? result.rules : [result.rules];
     const disallow = rules.flatMap((r) => (Array.isArray(r.disallow) ? r.disallow : [r.disallow]));
 
@@ -48,17 +30,27 @@ describe("robots.txt", () => {
     expect(disallow.join(" ")).not.toContain("/reputation");
   });
 
-  it("advertises the chunked sitemap files", async () => {
-    mockFetchHandles.mockResolvedValue({
-      data: Array.from({ length: 60_000 }, (_, i) => `c-${i}`),
-      source: "mock",
-    });
+  it("points at the stable /sitemap.xml index URL", () => {
+    const result = robots();
 
-    const result = await robots();
+    // The sitemap entry must be a string ending with /sitemap.xml so that
+    // crawlers hit the sitemap index route (which does the dynamic work)
+    // rather than a backend-dependent chunk list.
+    const sitemapEntry = Array.isArray(result.sitemap)
+      ? result.sitemap[0]
+      : result.sitemap;
 
-    expect(result.sitemap).toEqual([
-      expect.stringMatching(/\/sitemaps\/0\.xml$/),
-      expect.stringMatching(/\/sitemaps\/1\.xml$/),
-    ]);
+    expect(typeof sitemapEntry).toBe("string");
+    expect(sitemapEntry).toMatch(/\/sitemap\.xml$/);
+  });
+
+  it("is synchronous and returns a plain object (no Promise)", () => {
+    const result = robots();
+
+    // If robots() accidentally became async again, result would be a Promise
+    // and all the property accesses above would fail silently.
+    expect(result).not.toBeInstanceOf(Promise);
+    expect(result).toHaveProperty("rules");
+    expect(result).toHaveProperty("sitemap");
   });
 });

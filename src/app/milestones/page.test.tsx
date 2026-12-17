@@ -25,6 +25,7 @@ function makeMilestone(overrides: Partial<Milestone> = {}): Milestone {
     asset: "USDC",
     issueCount: 5,
     distributedFraction: 2100 / 6000,
+    status: "open",
     ...overrides,
   };
 }
@@ -40,6 +41,42 @@ async function renderPage(milestones: Milestone[]) {
  * computed on this page. A milestone that has never been funded (distributed:
  * 0) must still get a usable, enabled form rather than being capped at zero.
  */
+// Guard against re-introducing the stale block from the unresolved merge (#827).
+// The stale block rendered the fund button unconditionally (#614) and used an
+// inline progress bar labelled "Payout progress" (#655).
+describe("MilestonesPage — #614 fund button gated on status", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("renders the fund button for an open milestone", async () => {
+    await renderPage([makeMilestone({ status: "open" })]);
+    expect(
+      screen.getByRole("button", { name: /Fund milestone/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("does not render the fund button for a closed milestone", async () => {
+    await renderPage([makeMilestone({ status: "closed" })]);
+    expect(
+      screen.queryByRole("button", { name: /Fund milestone/ }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("MilestonesPage — #655 progress bar uses MilestoneFundingProgress, not stale inline bar", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("does not render an element labelled 'Payout progress'", async () => {
+    await renderPage([makeMilestone()]);
+    expect(
+      screen.queryByRole("progressbar", { name: "Payout progress" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("MilestonesPage — remaining budget wiring", () => {
   beforeEach(() => {
     jest.clearAllMocks();
